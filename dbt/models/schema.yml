@@ -1,0 +1,75 @@
+# DOC + Test: C’est là où tu déclares tes sources et où tu ajoutes des tests de qualité sur tes modèles.
+
+version: 2
+
+# --- SOURCES (tables brutes de Postgres) ---
+sources:
+  - name: raw
+    description: "Tables brutes chargées depuis l'API FakeStore"
+    database: fakestore      # base
+    schema: raw          # schéma
+    tables:
+      - name: products
+        description: "Produits bruts"
+      - name: users
+        description: "Utilisateurs bruts"
+      - name: carts
+        description: "Commandes brutes"
+
+# --- MODELS (transformations dbt) ---
+models:
+  - name: stg_products
+    description: "Produits nettoyés depuis raw.products"
+    columns:
+      - name: product_id
+        description: "Identifiant unique produit"
+        tests: [not_null, unique]
+      - name: title
+        description: "Nom du produit"
+      - name: category
+        description: "Catégorie du produit"
+      - name: price
+        description: "Prix en euros"
+        tests: [not_null]
+
+  - name: stg_users
+    description: "Utilisateurs nettoyés depuis raw.users"
+    columns:
+      - name: user_id
+        description: "Identifiant unique utilisateur"
+        tests: [not_null, unique]
+      - name: email
+        description: "Adresse mail utilisateur"
+        tests: [not_null]
+
+  - name: stg_carts
+    description: "Paniers nettoyés depuis raw.carts"
+    columns:
+      - name: cart_id
+        description: "Identifiant unique panier"
+        tests: [not_null]
+      - name: user_id
+        description: "Lien vers l'utilisateur"
+        tests: [not_null]
+
+  - name: fact_orders
+    description: "Table de faits liant produits et utilisateurs"
+    columns:
+      - name: cart_id
+        description: "Identifiant unique du panier"
+        tests: [not_null]
+      - name: user_id
+        description: "Lien vers stg_users"
+        tests:
+          - relationships:
+              to: ref('stg_users')
+              field: user_id
+      - name: product_id
+        description: "Lien vers stg_products"
+        tests:
+          - relationships:
+              to: ref('stg_products')
+              field: product_id
+      - name: total_spent
+        description: "Montant total dépensé (quantity * price)"
+        tests: [not_null]

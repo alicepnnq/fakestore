@@ -1,0 +1,27 @@
+name: 'fakestore_dbt'
+version: '1.0.0'
+config-version: 2
+
+profile: 'fakestore'
+
+model-paths: ["models"]
+analysis-paths: ["analysis"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+target-path: "target"
+clean-targets: ["target", "dbt_packages"]
+
+models:
+  fakestore_dbt:
+
+    # --- STAGING ---
+    staging:
+      +schema: staging
+      +materialized: view
+      +tags: ["staging"]
+
+    # --- MARTS ---
+    marts:
+      +schema: mart
+      +materialized: table
+      +tags: ["marts"]

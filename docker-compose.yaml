@@ -1,0 +1,118 @@
+#Objectif
+#Orchestrer tes DAGs (Graphe acycliques dirigés) (ton ETL fakestore dans ton cas).
+#Éviter la galère d’installation : Airflow est lourd et compliqué à installer localement (dépendances Python, Postgres, config).
+#Avec docker-compose, tu as un setup reproductible et isolé dans des conteneurs.
+
+#Postgres → base de données pour stocker l’état des DAGs.
+#Airflow webserver → interface web (http://localhost:8080).
+#Airflow scheduler → moteur qui déclenche tes tâches au bon moment.
+
+version: "3"
+
+services:
+  postgres:
+    image: postgres:13
+    container_name: fakestore_postgres
+    environment:
+      - POSTGRES_USER=airflow
+      - POSTGRES_PASSWORD=airflow
+      - POSTGRES_DB=airflow # stockage des metadatas
+
+    volumes:
+      - postgres-db-volume:/var/lib/postgresql/data #permet de sauvegarder la base en dehors du conteneur meme si tu docker-compose down.
+    ports:
+    - "5432:5432"
+
+  webserver:
+    image: apache/airflow:2.8.1
+    depends_on:
+      - postgres
+    env_file:
+      - .env # tes variables AWS
+    environment:
+      - AIRFLOW__CORE__EXECUTOR=LocalExecutor #dit à Airflow d’exécuter les tâches en parallèle (pas séquentiel comme SequentialExecutor par défaut).
+      - AIRFLOW__CORE__SQL_ALCHEMY_CONN=postgresql+psycopg2://airflow:airflow@postgres/airflow #la connexion à Postgres.
+      - AIRFLOW__CORE__LOAD_EXAMPLES=False #évite que Airflow charge les DAGs de démo (ça pollue ton interface).
+      - AIRFLOW__WEBSERVER__SECRET_KEY=0123456789abcdef0123456789abcdef
+      - PYTHONPATH=/opt/airflow
+      - DATA_DIR=/opt/airflow/data
+      - SQL_DIR=/opt/airflow/sql
+      - _PIP_ADDITIONAL_REQUIREMENTS=dbt-core==1.8.2 dbt-postgres==1.8.2
+      - GOOGLE_APPLICATION_CREDENTIALS=/opt/airflow/keys/service-account.json
+      - GCP_PROJECT=fakestore-data-pipeline
+      - BQ_DATASET_RAW=raw
+    #Tu montes tes dossiers dags/ et src/ dans /opt/airflow/ pour qu’Airflow voie tes DAGs et ton code.
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags #Local → Conteneur grâce au montage de volumes.
+      - ./src:/opt/airflow/src
+      - ./data:/opt/airflow/data
+      - ./sql:/app/sql
+      - ./dbt:/opt/dbt
+      - ./dbt/profiles:/opt/dbt/profiles
+      - ./keys/service-account.json:/opt/airflow/keys/service-account.json
+
+    ports:
+      - "8081:8080"
+    command: >
+      bash -c "airflow db init &&
+               airflow users create --username admin --password admin --firstname Admin --lastname User --role Admin --email admin@example.com &&
+               airflow webserver"
+
+
+
+
+  scheduler:
+    image: apache/airflow:2.8.1 #C’est l’image officielle Apache Airflow, Elle inclut déjà Airflow + ses dépendances
+    depends_on:
+      - webserver
+    env_file:
+      - .env # tes variables AWS
+    environment:
+      - AIRFLOW__CORE__EXECUTOR=LocalExecutor
+      - AIRFLOW__CORE__SQL_ALCHEMY_CONN=postgresql+psycopg2://airflow:airflow@postgres/airflow
+      - PYTHONPATH=/opt/airflow
+      - AIRFLOW__WEBSERVER__SECRET_KEY=0123456789abcdef0123456789abcdef
+      - DATA_DIR=/opt/airflow/data
+      - SQL_DIR=/opt/airflow/sql
+      - _PIP_ADDITIONAL_REQUIREMENTS=dbt-core==1.8.2 dbt-postgres==1.8.2
+      - GOOGLE_APPLICATION_CREDENTIALS=/opt/airflow/keys/service-account.json
+      - GCP_PROJECT=fakestore-data-pipeline
+      - BQ_DATASET_RAW=raw
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags
+      - ./src:/opt/airflow/src
+      - ./data:/opt/airflow/data
+      - ./sql:/app/sql
+      - ./dbt:/opt/dbt
+      - ./dbt/profiles:/opt/dbt/profiles
+      - ./keys/service-account.json:/opt/airflow/keys/service-account.json
+    command: airflow scheduler
+
+
+  dashboard:
+    build: . #utilise le Dockerfile de la racine pour construire l’image
+    working_dir: /app
+    volumes:
+      - ./src:/app/src
+      - ./data:/app/data
+      - ./sql:/app/sql
+    ports:
+      - "8502:8501"
+    command: streamlit run src/dashboard.py --server.port=8501 --server.address=0.0.0.0
+
+
+  jupyter:
+    build: .
+    working_dir: /app
+    environment:
+      - PYTHONPATH=/app
+    volumes:
+      - ./notebooks:/app/notebooks
+      - ./data:/app/data
+    ports:
+      - "8888:8888"
+    command: jupyter lab --ip=0.0.0.0 --port=8888 --no-browser --allow-root --NotebookApp.token=''
+
+
+volumes:
+  postgres-db-volume:

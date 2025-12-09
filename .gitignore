@@ -1,0 +1,50 @@
+# --- Python / venv ---
+venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.mypy_cache/
+.pytest_cache/
+
+# --- Secrets & env ---
+.env
+.env.*
+keys/
+*.key
+*credentials*.json
+service-account*.json
+
+# --- DBT ---
+dbt/target/
+dbt/logs/
+target/
+logs/
+dbt/profiles/
+# ou garde un exemple:
+!dbt/profiles/profiles.example.yml
+
+# --- Airflow ---
+airflow/logs/
+airflow/*/logs/
+airflow/dags/__pycache__/
+
+# --- Notebooks ---
+.ipynb_checkpoints/
+notebooks/.ipynb_checkpoints/
+notebooks/.Trash-0/
+
+# --- Data brutes/temporaires (si tu ne veux pas versionner) ---
+data/raw/
+data/clean/
+*.parquet
+*.sqlite
+*.db
+
+# --- OS / IDE ---
+.DS_Store
+.vscode/
+.idea/
+
+# --- Docker ---
+*.env.docker
